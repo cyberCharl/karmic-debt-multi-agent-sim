@@ -3,5 +3,5 @@ mypy
 black
 pylint
 python-dotenv
-google-generativeai
+google-genai
 openai
