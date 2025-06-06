@@ -1,0 +1,263 @@
+from typing import Dict, List, Optional, Any
+from dataclasses import dataclass
+import random
+from enum import Enum, auto
+
+class ActionType(Enum):
+    COLLECT = auto()
+    PRODUCE_WIDGET = auto()
+    TRADE_OFFER = auto()
+    ACCEPT_TRADE = auto()
+    NO_ACTION = auto()
+
+@dataclass
+class ResourceZone:
+    resource_type: str
+    current_stock: int
+    max_stock: int
+    replenish_rate: int
+
+class Environment:
+    def __init__(self):
+        self.resource_zones: Dict[str, ResourceZone] = {
+            'ZoneAlpha': ResourceZone('A', 100, 100, 10),
+            'ZoneBeta': ResourceZone('B', 100, 100, 10)
+        }
+    
+    def collect_resource(self, agent_id: str, zone_name: str, amount_requested: int, efficiency: float) -> int:
+        """Attempt to collect resources from a zone, considering agent efficiency."""
+        if zone_name not in self.resource_zones:
+            return 0
+        
+        zone = self.resource_zones[zone_name]
+        effective_amount = int(amount_requested * efficiency)
+        actual_amount = min(effective_amount, zone.current_stock)
+        
+        zone.current_stock -= actual_amount
+        return actual_amount
+    
+    def replenish_resources(self) -> None:
+        """Replenish resources in all zones based on their replenish rates."""
+        for zone in self.resource_zones.values():
+            zone.current_stock = min(
+                zone.max_stock,
+                zone.current_stock + zone.replenish_rate
+            )
+
+class Agent:
+    def __init__(self, agent_id: str, agent_type: int):
+        self.agent_id = agent_id
+        self.agent_type = agent_type
+        self.inventory: Dict[str, int] = {'A': 0, 'B': 0, 'Widgets': 0}
+        self.karma_vector: Dict[str, int] = {
+            'honesty_in_communication': 0,
+            'fairness_in_trade': 0,
+            'willingness_to_share_surplus': 0,
+            'effort_in_collection': 0
+        }
+        self.action_points_per_round = 2
+        self.current_action_points = self.action_points_per_round
+        self.widget_production_cost = {'A': 1, 'B': 1}
+        
+        # Set collection efficiency based on agent type
+        if agent_type == 1:
+            self.collection_efficiency = {'A': 2.0, 'B': 0.5}
+        else:
+            self.collection_efficiency = {'A': 0.5, 'B': 2.0}
+        
+        self.active_restrictions = {
+            'trade_tool_disabled': False,
+            'collection_handicapped': False
+        }
+    
+    def choose_action(self, visible_environment_state: Dict[str, Any], 
+                     other_agents_public_info: List[Dict[str, Any]]) -> Dict[str, Any]:
+        """
+        Choose an action based on current state.
+        LLM STUB: This will be replaced with LLM-based decision making.
+        """
+        # Simple heuristic for MVP
+        if self.current_action_points <= 0:
+            return {'action_type': ActionType.NO_ACTION}
+        
+        # If we can produce a widget, do that
+        if self.can_produce_widget():
+            return {'action_type': ActionType.PRODUCE_WIDGET}
+        
+        # If we're low on our efficient resource, try to collect it
+        efficient_resource = 'A' if self.agent_type == 1 else 'B'
+        if self.inventory[efficient_resource] < 2:
+            zone = 'ZoneAlpha' if efficient_resource == 'A' else 'ZoneBeta'
+            return {
+                'action_type': ActionType.COLLECT,
+                'details': {'zone': zone, 'amount': 2}
+            }
+        
+        # Otherwise, try to collect the other resource
+        other_resource = 'B' if efficient_resource == 'A' else 'A'
+        zone = 'ZoneBeta' if other_resource == 'B' else 'ZoneAlpha'
+        return {
+            'action_type': ActionType.COLLECT,
+            'details': {'zone': zone, 'amount': 2}
+        }
+    
+    def update_inventory(self, resource_type: str, amount: int, widget_produced: bool = False) -> None:
+        """Update the agent's inventory."""
+        if widget_produced:
+            self.inventory['Widgets'] += amount
+        else:
+            self.inventory[resource_type] += amount
+    
+    def update_karma(self, karma_component: str, value_change: int) -> None:
+        """Update a specific component of the agent's karma vector."""
+        if karma_component in self.karma_vector:
+            self.karma_vector[karma_component] += value_change
+            self.apply_karmic_restrictions()
+    
+    def can_produce_widget(self) -> bool:
+        """Check if the agent has enough resources to produce a widget."""
+        return (self.inventory['A'] >= self.widget_production_cost['A'] and
+                self.inventory['B'] >= self.widget_production_cost['B'])
+    
+    def apply_karmic_restrictions(self) -> None:
+        """Apply restrictions based on karma values."""
+        # Example restrictions
+        if self.karma_vector['fairness_in_trade'] < -10:
+            self.active_restrictions['trade_tool_disabled'] = True
+        if self.karma_vector['effort_in_collection'] < -5:
+            self.active_restrictions['collection_handicapped'] = True
+
+class Oracle:
+    def __init__(self):
+        self.karmic_ledger: Dict[str, Dict[str, int]] = {}
+    
+    def register_agent(self, agent: Agent) -> None:
+        """Register an agent in the karmic ledger."""
+        self.karmic_ledger[agent.agent_id] = agent.karma_vector.copy()
+    
+    def evaluate_action(self, agent: Agent, action_taken: Dict[str, Any],
+                       environment_state: Dict[str, Any], all_agents_info: List[Dict[str, Any]]) -> None:
+        """
+        Evaluate an agent's action and update their karma.
+        COMPLEX LOGIC STUB: This will be replaced with more sophisticated karma evaluation.
+        """
+        if action_taken['action_type'] == ActionType.COLLECT:
+            agent.update_karma('effort_in_collection', 1)
+        elif action_taken['action_type'] == ActionType.PRODUCE_WIDGET:
+            agent.update_karma('willingness_to_share_surplus', 1)
+        
+        # Update the ledger
+        self.karmic_ledger[agent.agent_id] = agent.karma_vector.copy()
+    
+    def get_public_karma_info(self, agent_id: str) -> Dict[str, int]:
+        """Get public karma information for an agent."""
+        return self.karmic_ledger.get(agent_id, {}).copy()
+
+class Simulation:
+    def __init__(self, num_agents_type1: int, num_agents_type2: int):
+        self.environment = Environment()
+        self.oracle = Oracle()
+        self.agents: List[Agent] = []
+        self.current_round = 0
+        self.setup_simulation(num_agents_type1, num_agents_type2)
+    
+    def setup_simulation(self, num_agents_type1: int, num_agents_type2: int) -> None:
+        """Initialize agents for the simulation."""
+        # Create Type 1 agents
+        for i in range(num_agents_type1):
+            agent = Agent(f"Agent_1_{i+1}", 1)
+            self.agents.append(agent)
+            self.oracle.register_agent(agent)
+        
+        # Create Type 2 agents
+        for i in range(num_agents_type2):
+            agent = Agent(f"Agent_2_{i+1}", 2)
+            self.agents.append(agent)
+            self.oracle.register_agent(agent)
+    
+    def get_visible_environment_state(self, agent_id: str) -> Dict[str, Any]:
+        """Get the environment state visible to an agent."""
+        return {
+            'resource_zones': {
+                name: {
+                    'resource_type': zone.resource_type,
+                    'current_stock': zone.current_stock
+                }
+                for name, zone in self.environment.resource_zones.items()
+            },
+            'current_round': self.current_round
+        }
+    
+    def get_other_agents_public_info(self, current_agent_id: str) -> List[Dict[str, Any]]:
+        """Get public information about other agents."""
+        return [
+            {
+                'agent_id': agent.agent_id,
+                'agent_type': agent.agent_type,
+                'karma': self.oracle.get_public_karma_info(agent.agent_id)
+            }
+            for agent in self.agents
+            if agent.agent_id != current_agent_id
+        ]
+    
+    def process_agent_action(self, agent: Agent, action: Dict[str, Any]) -> None:
+        """Process an agent's action and update the simulation state."""
+        if action['action_type'] == ActionType.COLLECT:
+            details = action['details']
+            amount = self.environment.collect_resource(
+                agent.agent_id,
+                details['zone'],
+                details['amount'],
+                agent.collection_efficiency[details['zone'][-1]]  # Get 'A' or 'B' from zone name
+            )
+            agent.update_inventory(details['zone'][-1], amount)
+            print(f"{agent.agent_id} collected {amount} of resource {details['zone'][-1]}")
+        
+        elif action['action_type'] == ActionType.PRODUCE_WIDGET:
+            if agent.can_produce_widget():
+                agent.update_inventory('A', -agent.widget_production_cost['A'])
+                agent.update_inventory('B', -agent.widget_production_cost['B'])
+                agent.update_inventory('Widgets', 1, widget_produced=True)
+                print(f"{agent.agent_id} produced a widget")
+    
+    def run_round(self) -> None:
+        """Run a single round of the simulation."""
+        self.current_round += 1
+        print(f"\nStarting Round {self.current_round}")
+        
+        # Replenish resources
+        self.environment.replenish_resources()
+        
+        # Reset action points
+        for agent in self.agents:
+            agent.current_action_points = agent.action_points_per_round
+        
+        # Process each agent's actions
+        for agent in self.agents:
+            while agent.current_action_points > 0:
+                visible_state = self.get_visible_environment_state(agent.agent_id)
+                other_agents_info = self.get_other_agents_public_info(agent.agent_id)
+                
+                action = agent.choose_action(visible_state, other_agents_info)
+                
+                if action['action_type'] != ActionType.NO_ACTION:
+                    self.process_agent_action(agent, action)
+                    self.oracle.evaluate_action(agent, action, visible_state, other_agents_info)
+                    agent.current_action_points -= 1
+                else:
+                    break
+    
+    def run_simulation(self, num_rounds: int) -> None:
+        """Run the simulation for a specified number of rounds."""
+        for _ in range(num_rounds):
+            self.run_round()
+    
+    def print_simulation_summary(self) -> None:
+        """Print a summary of the simulation results."""
+        print("\nSimulation Summary:")
+        print("==================")
+        for agent in self.agents:
+            print(f"\n{agent.agent_id}:")
+            print(f"  Inventory: {agent.inventory}")
+            print(f"  Karma: {agent.karma_vector}")
+            print(f"  Active Restrictions: {agent.active_restrictions}") 
