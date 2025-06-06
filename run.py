@@ -4,7 +4,7 @@ from typing import Dict
 
 # Dictionary of models with their metadata
 MODEL_DICT: Dict[str, ModelConfig] = {
-    "gemini-2.5-flash-latest": {
+    "gemini-2.5-flash-preview-05-20": {
         "name": "gemini-flash",
         "source": "google"
     },
