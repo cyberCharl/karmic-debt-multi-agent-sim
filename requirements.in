@@ -2,3 +2,6 @@ pip-tools
 mypy
 black
 pylint
+python-dotenv
+google-generativeai
+openai
