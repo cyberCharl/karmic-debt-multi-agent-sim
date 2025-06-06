@@ -37,9 +37,6 @@ async def main():
     
     # Run 4 rounds
     await sim.run_simulation(num_rounds=4)
-    
-    # Print final summary
-    sim.print_simulation_summary()
 
 if __name__ == "__main__":
     asyncio.run(main())
