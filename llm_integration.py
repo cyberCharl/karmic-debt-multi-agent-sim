@@ -4,7 +4,7 @@ from abc import ABC, abstractmethod
 from typing import Dict, Any, TypedDict, Literal
 from dotenv import load_dotenv
 from google import genai
-from openai import OpenAI
+from openai import AsyncOpenAI
 
 # Load environment variables
 load_dotenv()
@@ -18,7 +18,7 @@ class ModelConfig(TypedDict):
 
 class LLMClient(ABC):
     @abstractmethod
-    def generate_action(self, prompt_text: str) -> Dict[str, Any]:
+    async def generate_action(self, prompt_text: str) -> Dict[str, Any]:
         """Generate an action based on the prompt text."""
         pass
 
@@ -27,7 +27,7 @@ class TestClient(LLMClient):
         self.model_id = model_id  # The actual model identifier
         self.model_config = model_config
 
-    def generate_action(self, prompt_text: str) -> Dict[str, Any]:
+    async def generate_action(self, prompt_text: str) -> Dict[str, Any]:
         print("\n" + "="*80)
         print(f"TEST MODE - Model ID: {self.model_id}")
         print(f"Model Alias: {self.model_config['name']}")
@@ -50,7 +50,7 @@ class GoogleClient(LLMClient):
         self.model_config = model_config
         self.client = genai.Client(api_key=os.getenv("GOOGLE_API_KEY"))
 
-    def generate_action(self, prompt_text: str) -> Dict[str, Any]:
+    async def generate_action(self, prompt_text: str) -> Dict[str, Any]:
         try:
             response = self.client.models.generate_content(
                 model=self.model_id,  # Use the actual model identifier
@@ -72,14 +72,14 @@ class OpenRouterClient(LLMClient):
     def __init__(self, model_id: str, model_config: ModelConfig):
         self.model_id = model_id  # The actual model identifier
         self.model_config = model_config
-        self.client = OpenAI(
+        self.client = AsyncOpenAI(
             base_url="https://openrouter.ai/api/v1",
             api_key=os.getenv("OPENROUTER_API_KEY")
         )
 
-    def generate_action(self, prompt_text: str) -> Dict[str, Any]:
+    async def generate_action(self, prompt_text: str) -> Dict[str, Any]:
         try:
-            response = self.client.chat.completions.create(
+            response = await self.client.chat.completions.create(
                 model=self.model_id,  # Use the actual model identifier
                 messages=[
                     {"role": "system", "content": "You are a strategic agent in a resource management simulation."},

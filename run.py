@@ -1,3 +1,4 @@
+import asyncio
 from simulation import Simulation
 from llm_integration import ModelConfig
 from typing import Dict
@@ -30,16 +31,15 @@ MODEL_DICT: Dict[str, ModelConfig] = {
     }
 }
 
-def main():
+async def main():
     # Create simulation with 3 agents of each type
     sim = Simulation(num_agents_type1=3, num_agents_type2=3, model_dict=MODEL_DICT)
     
     # Run 4 rounds
-    for _ in range(4):
-        sim.run_round()
+    await sim.run_simulation(num_rounds=4)
     
     # Print final summary
     sim.print_simulation_summary()
 
 if __name__ == "__main__":
-    main()
+    asyncio.run(main())

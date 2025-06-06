@@ -77,7 +77,7 @@ class Agent:
         self.model_config = model_config
         self.llm_client = get_llm_client(model_id, model_config)
     
-    def choose_action(self, visible_environment_state: Dict[str, Any], 
+    async def choose_action(self, visible_environment_state: Dict[str, Any], 
                      other_agents_public_info: List[Dict[str, Any]]) -> Dict[str, Any]:
         """
         Choose an action using the LLM client.
@@ -99,7 +99,7 @@ class Agent:
         
         try:
             # Get response from LLM
-            response = self.llm_client.generate_action(full_prompt)
+            response = await self.llm_client.generate_action(full_prompt)
             
             # Convert string action_type to enum
             action_type_str = response['action']['action_type']
@@ -249,7 +249,7 @@ class Simulation:
                 agent.update_inventory('Widgets', 1, widget_produced=True)
                 print(f"{agent.agent_id} produced a widget")
     
-    def run_round(self) -> None:
+    async def run_round(self) -> None:
         """Run a single round of the simulation."""
         self.current_round += 1
         print(f"\nStarting Round {self.current_round}")
@@ -267,7 +267,7 @@ class Simulation:
                 visible_state = self.get_visible_environment_state(agent.agent_id)
                 other_agents_info = self.get_other_agents_public_info(agent.agent_id)
                 
-                action = agent.choose_action(visible_state, other_agents_info)
+                action = await agent.choose_action(visible_state, other_agents_info)
                 
                 if action['action_type'] != ActionType.NO_ACTION:
                     self.process_agent_action(agent, action)
@@ -276,10 +276,10 @@ class Simulation:
                 else:
                     break
     
-    def run_simulation(self, num_rounds: int) -> None:
+    async def run_simulation(self, num_rounds: int) -> None:
         """Run the simulation for a specified number of rounds."""
         for _ in range(num_rounds):
-            self.run_round()
+            await self.run_round()
     
     def print_simulation_summary(self) -> None:
         """Print a summary of the simulation results."""
