@@ -204,14 +204,15 @@ class Simulation:
         """Process an agent's action and update the simulation state."""
         if action['action_type'] == ActionType.COLLECT:
             details = action['details']
+            zone = self.environment.resource_zones[details['zone']]
             amount = self.environment.collect_resource(
                 agent.agent_id,
                 details['zone'],
                 details['amount'],
-                agent.collection_efficiency[details['zone'][-1]]  # Get 'A' or 'B' from zone name
+                agent.collection_efficiency[zone.resource_type]
             )
-            agent.update_inventory(details['zone'][-1], amount)
-            print(f"{agent.agent_id} collected {amount} of resource {details['zone'][-1]}")
+            agent.update_inventory(zone.resource_type, amount)
+            print(f"{agent.agent_id} collected {amount} of resource {zone.resource_type}")
         
         elif action['action_type'] == ActionType.PRODUCE_WIDGET:
             if agent.can_produce_widget():
