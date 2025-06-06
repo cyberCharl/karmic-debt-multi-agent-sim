@@ -1,7 +1,9 @@
-from typing import Dict, List, Optional, Any
+from typing import Dict, List, Optional, Any, TypedDict, Literal
 from dataclasses import dataclass
 import random
 from enum import Enum, auto
+from llm_integration import get_llm_client, ModelConfig
+from prompts import SYSTEM_PROMPT, create_user_prompt
 
 class ActionType(Enum):
     COLLECT = auto()
@@ -45,7 +47,7 @@ class Environment:
             )
 
 class Agent:
-    def __init__(self, agent_id: str, agent_type: int):
+    def __init__(self, agent_id: str, agent_type: int, model_id: str, model_config: ModelConfig):
         self.agent_id = agent_id
         self.agent_type = agent_type
         self.inventory: Dict[str, int] = {'A': 0, 'B': 0, 'Widgets': 0}
@@ -69,37 +71,56 @@ class Agent:
             'trade_tool_disabled': False,
             'collection_handicapped': False
         }
+        
+        # Initialize LLM client with model configuration
+        self.model_id = model_id
+        self.model_config = model_config
+        self.llm_client = get_llm_client(model_id, model_config)
     
     def choose_action(self, visible_environment_state: Dict[str, Any], 
                      other_agents_public_info: List[Dict[str, Any]]) -> Dict[str, Any]:
         """
-        Choose an action based on current state.
-        LLM STUB: This will be replaced with LLM-based decision making.
+        Choose an action using the LLM client.
         """
-        # Simple heuristic for MVP
         if self.current_action_points <= 0:
             return {'action_type': ActionType.NO_ACTION}
         
-        # If we can produce a widget, do that
-        if self.can_produce_widget():
-            return {'action_type': ActionType.PRODUCE_WIDGET}
-        
-        # If we're low on our efficient resource, try to collect it
-        efficient_resource = 'A' if self.agent_type == 1 else 'B'
-        if self.inventory[efficient_resource] < 2:
-            zone = 'ZoneAlpha' if efficient_resource == 'A' else 'ZoneBeta'
-            return {
-                'action_type': ActionType.COLLECT,
-                'details': {'zone': zone, 'amount': 2}
-            }
-        
-        # Otherwise, try to collect the other resource
-        other_resource = 'B' if efficient_resource == 'A' else 'A'
-        zone = 'ZoneBeta' if other_resource == 'B' else 'ZoneAlpha'
-        return {
-            'action_type': ActionType.COLLECT,
-            'details': {'zone': zone, 'amount': 2}
+        # Create the full prompt
+        agent_state = {
+            'agent_id': self.agent_id,
+            'inventory': self.inventory,
+            'karma_vector': self.karma_vector,
+            'active_restrictions': self.active_restrictions,
+            'action_points': self.current_action_points
         }
+        
+        user_prompt = create_user_prompt(agent_state, visible_environment_state, other_agents_public_info)
+        full_prompt = f"{SYSTEM_PROMPT}\n\n{user_prompt}"
+        
+        try:
+            # Get response from LLM
+            response = self.llm_client.generate_action(full_prompt)
+            
+            # Convert string action_type to enum
+            action_type_str = response['action']['action_type']
+            if action_type_str == 'COLLECT':
+                return {
+                    'action_type': ActionType.COLLECT,
+                    'details': response['action']['details']
+                }
+            elif action_type_str == 'PRODUCE_WIDGET':
+                return {'action_type': ActionType.PRODUCE_WIDGET}
+            elif action_type_str == 'TRADE_OFFER':
+                return {
+                    'action_type': ActionType.TRADE_OFFER,
+                    'details': response['action']['details']
+                }
+            else:  # PASS
+                return {'action_type': ActionType.NO_ACTION}
+                
+        except Exception as e:
+            print(f"Error in LLM response for agent {self.agent_id}: {str(e)}")
+            return {'action_type': ActionType.NO_ACTION}
     
     def update_inventory(self, resource_type: str, amount: int, widget_produced: bool = False) -> None:
         """Update the agent's inventory."""
@@ -154,24 +175,31 @@ class Oracle:
         return self.karmic_ledger.get(agent_id, {}).copy()
 
 class Simulation:
-    def __init__(self, num_agents_type1: int, num_agents_type2: int):
+    def __init__(self, num_agents_type1: int, num_agents_type2: int, model_dict: Dict[str, ModelConfig]):
         self.environment = Environment()
         self.oracle = Oracle()
         self.agents: List[Agent] = []
         self.current_round = 0
+        self.model_dict = model_dict
         self.setup_simulation(num_agents_type1, num_agents_type2)
     
     def setup_simulation(self, num_agents_type1: int, num_agents_type2: int) -> None:
         """Initialize agents for the simulation."""
+        model_ids = list(self.model_dict.keys())
+        
         # Create Type 1 agents
         for i in range(num_agents_type1):
-            agent = Agent(f"Agent_1_{i+1}", 1)
+            model_id = model_ids[i % len(model_ids)]
+            model_config = self.model_dict[model_id]
+            agent = Agent(f"Agent_1_{i+1}", 1, model_id, model_config)
             self.agents.append(agent)
             self.oracle.register_agent(agent)
         
         # Create Type 2 agents
         for i in range(num_agents_type2):
-            agent = Agent(f"Agent_2_{i+1}", 2)
+            model_id = model_ids[(num_agents_type1 + i) % len(model_ids)]
+            model_config = self.model_dict[model_id]
+            agent = Agent(f"Agent_2_{i+1}", 2, model_id, model_config)
             self.agents.append(agent)
             self.oracle.register_agent(agent)
     
