@@ -3,11 +3,11 @@ from simulation import Simulation
 from llm_integration import ModelConfig
 from typing import Dict
 
-# Dictionary of models with their metadata
+# Dictionary of models with their metadata - all using OpenRouter
 MODEL_DICT: Dict[str, ModelConfig] = {
-    "gemini-2.5-flash-preview-05-20": {
-        "name": "gemini-flash",
-        "source": "google"
+    "x-ai/grok-4-fast:free": {
+        "name": "grok-4-fast",
+        "source": "openrouter"
     },
     "deepseek/deepseek-chat-v3-0324:free": {
         "name": "deepseek-v3",

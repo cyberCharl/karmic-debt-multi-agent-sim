@@ -3,7 +3,6 @@ import json
 from abc import ABC, abstractmethod
 from typing import Dict, Any, TypedDict, Literal
 from dotenv import load_dotenv
-from google import genai
 from openai import AsyncOpenAI
 
 # Load environment variables
@@ -14,7 +13,7 @@ USE_TEST_MODE = False
 
 class ModelConfig(TypedDict):
     name: str  # Alias for the model
-    source: Literal["google", "openrouter"]
+    source: Literal["openrouter"]
 
 class LLMClient(ABC):
     @abstractmethod
@@ -44,29 +43,6 @@ class TestClient(LLMClient):
             "details": {}
         }
 
-class GoogleClient(LLMClient):
-    def __init__(self, model_id: str, model_config: ModelConfig):
-        self.model_id = model_id  # The actual model identifier
-        self.model_config = model_config
-        self.client = genai.Client(api_key=os.getenv("GOOGLE_API_KEY"))
-
-    async def generate_action(self, prompt_text: str) -> Dict[str, Any]:
-        try:
-            response = self.client.models.generate_content(
-                model=self.model_id,  # Use the actual model identifier
-                contents=prompt_text
-            )
-            
-            if response.text is None:
-                raise ValueError("No response text from Gemini model.")
-            
-            return json.loads(response.text)
-        except Exception as e:
-            print(f"Error in GoogleClient: {str(e)}")
-            return {
-                "action_type": "PASS",
-                "details": {}
-            }
 
 class OpenRouterClient(LLMClient):
     def __init__(self, model_id: str, model_config: ModelConfig):
@@ -107,11 +83,9 @@ def get_llm_client(model_id: str, model_config: ModelConfig) -> LLMClient:
         model_config: Dictionary containing model alias and source
     
     Returns:
-        An instance of either GoogleClient, OpenRouterClient, or TestClient
+        An instance of either OpenRouterClient or TestClient
     """
     if USE_TEST_MODE:
         return TestClient(model_id, model_config)
-    elif model_config["source"] == "google":
-        return GoogleClient(model_id, model_config)
     else:
         return OpenRouterClient(model_id, model_config) 
